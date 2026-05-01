@@ -1,0 +1,31 @@
+{
+  "name": "dunetrip",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "npm@10.9.4",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/turbo.mjs dev --filter=@dunetrip/web --filter=@dunetrip/admin",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "dev:admin": "npm run dev --workspace=apps/admin",
+    "port:3000": "node scripts/find-port.mjs 3000",
+    "port:3001": "node scripts/find-port.mjs 3001",
+    "build": "node scripts/turbo.mjs build",
+    "lint": "node scripts/turbo.mjs lint",
+    "seed": "ts-node-esm --project tsconfig.base.json --compiler-options \"{\\\"allowImportingTsExtensions\\\":true}\" scripts/seed.ts",
+    "clean": "turbo clean && find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "^4.2.0",
+    "turbo": "^2.9.4",
+    "typescript": "^5.4.5"
+  },
+  "engines": {
+    "node": ">=18.17.0"
+  }
+}

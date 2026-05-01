@@ -1,0 +1,46 @@
+import { NextRequest } from 'next/server'
+import dbConnect from '@/middleware/dbConnect'
+import Attraction from '@/models/Attraction'
+import { paginatedResponse, handleApiError } from '@/middleware/errorHandler'
+
+export async function GET(req: NextRequest) {
+  try {
+    await dbConnect()
+    const { searchParams } = new URL(req.url)
+
+    const page     = Math.max(1, parseInt(searchParams.get('page')  ?? '1'))
+    const limit    = Math.min(50, parseInt(searchParams.get('limit') ?? '9'))
+    const search   = searchParams.get('search')
+    const category = searchParams.get('category')
+    const area     = searchParams.get('area')
+    const sortBy   = searchParams.get('sortBy')
+    const featured = searchParams.get('featured')
+    const skip     = (page - 1) * limit
+
+    const query: Record<string, unknown> = { isActive: true }
+    if (search)   query.$text = { $search: search }
+    if (category) query.category = category
+    if (area && area !== 'All Areas') query['location.area'] = new RegExp(area, 'i')
+    if (featured === 'true') query.isFeatured = true
+
+    let sort: any = { isFeatured: -1, rating: -1 }
+    if (search) sort = { score: { $meta: 'textScore' } }
+    else if (sortBy === 'price')  sort = { transferPrice: 1, rating: -1 }
+    else if (sortBy === 'rating') sort = { rating: -1, reviewCount: -1 }
+
+    const [data, total] = await Promise.all([
+      Attraction.find(query)
+        .sort(sort)
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Attraction.countDocuments(query),
+    ])
+
+    const resp = paginatedResponse(data, total, page, limit)
+    resp.headers.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=600')
+    return resp
+  } catch (e) {
+    return handleApiError(e)
+  }
+}

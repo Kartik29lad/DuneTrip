@@ -1,0 +1,50 @@
+import { NextRequest } from 'next/server'
+import dbConnect from '@/lib/dbConnect'
+import Hotel from '../../../../web/models/Hotel'
+import { successResponse, paginatedResponse, handleApiError } from '../../../../web/middleware/errorHandler'
+
+function slugify(str: string) {
+  return str.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_]+/g, '-')
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url)
+    const page   = Math.max(1, parseInt(searchParams.get('page')  ?? '1'))
+    const limit  = Math.min(100, parseInt(searchParams.get('limit') ?? '12'))
+    const search = searchParams.get('search')
+    const skip   = (page - 1) * limit
+
+    await dbConnect()
+    const query: Record<string, unknown> = {}
+    if (search) query.$or = [
+      { name: new RegExp(search, 'i') },
+      { 'location.area': new RegExp(search, 'i') },
+    ]
+
+    const [hotels, total] = await Promise.all([
+      Hotel.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Hotel.countDocuments(query),
+    ])
+
+    return paginatedResponse(hotels, total, page, limit)
+  } catch (e) {
+    return handleApiError(e)
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json()
+    await dbConnect()
+
+    if (!body.slug && body.name) {
+      body.slug = slugify(body.name)
+    }
+
+    const hotel = await Hotel.create(body)
+    return successResponse(hotel, 'Hotel created', 201)
+  } catch (e) {
+    return handleApiError(e)
+  }
+}

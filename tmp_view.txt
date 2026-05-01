@@ -1,0 +1,876 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+
+async function apiFetch(path: string, opts?: RequestInit) {
+  const res = await fetch(path, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  })
+
+  return res.json()
+}
+
+interface LinkItem {
+  label: string
+  href: string
+  openInNewTab?: boolean
+  isVisible?: boolean
+  sortOrder?: number
+}
+
+interface SocialLink extends LinkItem {
+  platform: string
+}
+
+interface SelectOption {
+  value: string | number
+  label: string
+  description?: string
+  isEnabled?: boolean
+  sortOrder?: number
+}
+
+interface RideCategory {
+  id: string
+  label: string
+  description?: string
+  isEnabled?: boolean
+  sortOrder?: number
+}
+
+interface SiteSettingsData {
+  siteKey: string
+  brand: {
+    name: string
+    shortName?: string
+    tagline?: string
+    siteUrl?: string
+  }
+  contact: {
+    supportEmail?: string
+    supportPhone?: string
+    whatsapp?: string
+    address?: string
+    businessHours?: string
+    socials: SocialLink[]
+  }
+  navigation: {
+    headerLinks: LinkItem[]
+    footerGroups: Array<{
+      title: string
+      links: LinkItem[]
+      sortOrder?: number
+      isVisible?: boolean
+    }>
+    legalLinks: LinkItem[]
+  }
+  featureToggles?: {
+    showAbout?: boolean
+    showHelp?: boolean
+    showLegal?: boolean
+    showPromotions?: boolean
+    showTripPlanner?: boolean
+  }
+  branding?: {
+    logoLight?: string
+    logoDark?: string
+    favicon?: string
+    ogImageDefault?: string
+    heroDefaults?: {
+      transfer?: string
+      hotels?: string
+      attractions?: string
+      generic?: string
+    }
+  }
+  seoDefaults: {
+    title?: string
+    description?: string
+    keywords: string[]
+    openGraphImage?: string
+    twitterHandle?: string
+    canonicalUrl?: string
+    robotsEnabled?: boolean
+    sitemapEnabled?: boolean
+    analytics?: {
+      gaId?: string
+      metaPixelId?: string
+      tiktokId?: string
+    }
+  }
+  transferConfig: {
+    minimumAdvanceHours: number
+    rideCategories: RideCategory[]
+    airportDirections: SelectOption[]
+    childSeatOptions: SelectOption[]
+    supportedCurrencies: SelectOption[]
+    passengerOptions: SelectOption[]
+    passengerLimit: number
+    luggageLimit: number
+    promoEnabled: boolean
+    promoPlaceholder?: string
+    helperText?: string
+    bookingUX?: {
+      placeholders?: {
+        pickup?: string
+        dropoff?: string
+        date?: string
+        passengers?: string
+      }
+      validationMessages?: {
+        requiredPickup?: string
+        requiredDropoff?: string
+        requiredDate?: string
+        passengerLimit?: string
+      }
+      promoHelper?: string
+      childSeatNote?: string
+    }
+  }
+  tripPlannerConfig: {
+    introTitle?: string
+    introSubtitle?: string
+    interests: SelectOption[]
+    budgets: SelectOption[]
+    durations: SelectOption[]
+    travelerOptions: SelectOption[]
+  }
+  contentPages?: {
+    about?: { isVisible?: boolean; title?: string; summary?: string }
+    help?: { isVisible?: boolean; title?: string; summary?: string }
+    legal?: { isVisible?: boolean; title?: string; summary?: string }
+    promotions?: { isVisible?: boolean; title?: string; summary?: string }
+    tripPlanner?: { isVisible?: boolean; title?: string; summary?: string }
+  }
+  localization?: {
+    currencyFormat?: string
+    dateFormat?: string
+    timeFormat?: string
+    locale?: string
+    timezone?: string
+  }
+  support?: {
+    contacts?: Array<{
+      label: string
+      type?: 'email' | 'phone' | 'whatsapp' | 'link'
+      value: string
+      isVisible?: boolean
+      sortOrder?: number
+    }>
+    whatsappTemplate?: string
+  }
+  authContent: {
+    loginTitle?: string
+    loginSubtitle?: string
+    registerTitle?: string
+    registerSubtitle?: string
+    termsUrl?: string
+    privacyUrl?: string
+  }
+}
+
+interface JsonDrafts {
+  socials: string
+  headerLinks: string
+  footerGroups: string
+  legalLinks: string
+  rideCategories: string
+  airportDirections: string
+  childSeatOptions: string
+  supportedCurrencies: string
+  passengerOptions: string
+  interests: string
+  budgets: string
+  durations: string
+  travelerOptions: string
+  supportContacts: string
+  heroDefaults: string
+}
+
+function prettyJson(value: unknown) {
+  return JSON.stringify(value ?? [], null, 2)
+}
+
+function buildJsonDrafts(data: SiteSettingsData): JsonDrafts {
+  return {
+    socials: prettyJson(data.contact.socials),
+    headerLinks: prettyJson(data.navigation.headerLinks),
+    footerGroups: prettyJson(data.navigation.footerGroups),
+    legalLinks: prettyJson(data.navigation.legalLinks),
+    rideCategories: prettyJson(data.transferConfig.rideCategories),
+    airportDirections: prettyJson(data.transferConfig.airportDirections),
+    childSeatOptions: prettyJson(data.transferConfig.childSeatOptions),
+    supportedCurrencies: prettyJson(data.transferConfig.supportedCurrencies),
+    passengerOptions: prettyJson(data.transferConfig.passengerOptions),
+    interests: prettyJson(data.tripPlannerConfig.interests),
+    budgets: prettyJson(data.tripPlannerConfig.budgets),
+    durations: prettyJson(data.tripPlannerConfig.durations),
+    travelerOptions: prettyJson(data.tripPlannerConfig.travelerOptions),
+    supportContacts: prettyJson(data.support?.contacts ?? []),
+    heroDefaults: prettyJson(data.branding?.heroDefaults ?? {}),
+  }
+}
+
+function SettingsCard({
+  eyebrow,
+  title,
+  children,
+}: {
+  eyebrow: string
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className="glass rounded-xl2 border border-gold/15 p-5 space-y-4">
+      <div>
+        <p
+          className="text-[11px] uppercase tracking-[0.16em] mb-1"
+          style={{ color: 'rgba(201,168,76,0.72)' }}
+        >
+          {eyebrow}
+        </p>
+        <h2 className="font-display text-2xl text-sand">{title}</h2>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Field({
+  label,
+  children,
+  hint,
+}: {
+  label: string
+  children: React.ReactNode
+  hint?: string
+}) {
+  return (
+    <label className="space-y-2">
+      <span className="text-[11px] uppercase tracking-[0.16em] text-sand/50">{label}</span>
+      {children}
+      {hint ? <p className="text-xs text-sand/35">{hint}</p> : null}
+    </label>
+  )
+}
+
+export default function SiteSettingsPage() {
+  const [form, setForm] = useState<SiteSettingsData | null>(null)
+  const [jsonDrafts, setJsonDrafts] = useState<JsonDrafts | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+
+    try {
+      const res = await apiFetch('/api/site-settings')
+      if (!res.success) {
+        throw new Error(res.message ?? 'Failed to load site settings.')
+      }
+      const data = res.data as SiteSettingsData
+      setForm(data)
+      setJsonDrafts(buildJsonDrafts(data))
+    } catch {
+      setError('Failed to load site settings.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  function updateJsonDraft(field: keyof JsonDrafts, value: string) {
+    setJsonDrafts(prev => (prev ? { ...prev, [field]: value } : prev))
+  }
+
+  function parseJsonField<T>(label: string, value: string): T {
+    try {
+      return JSON.parse(value) as T
+    } catch {
+      throw new Error(`${label} contains invalid JSON`)
+    }
+  }
+
+  async function save() {
+    if (!form || !jsonDrafts) return
+
+    setSaving(true)
+    setError(null)
+    setSuccess(null)
+
+    try {
+      const payload: SiteSettingsData = {
+        ...form,
+        contact: {
+          ...form.contact,
+          socials: parseJsonField<SocialLink[]>('Social links', jsonDrafts.socials),
+        },
+        navigation: {
+          ...form.navigation,
+          headerLinks: parseJsonField<LinkItem[]>('Header links', jsonDrafts.headerLinks),
+          footerGroups: parseJsonField<SiteSettingsData['navigation']['footerGroups']>('Footer groups', jsonDrafts.footerGroups),
+          legalLinks: parseJsonField<LinkItem[]>('Legal links', jsonDrafts.legalLinks),
+        },
+        transferConfig: {
+          ...form.transferConfig,
+          rideCategories: parseJsonField<RideCategory[]>('Ride categories', jsonDrafts.rideCategories),
+          airportDirections: parseJsonField<SelectOption[]>('Airport directions', jsonDrafts.airportDirections),
+          childSeatOptions: parseJsonField<SelectOption[]>('Child seat options', jsonDrafts.childSeatOptions),
+          supportedCurrencies: parseJsonField<SelectOption[]>('Currencies', jsonDrafts.supportedCurrencies),
+          passengerOptions: parseJsonField<SelectOption[]>('Passenger options', jsonDrafts.passengerOptions),
+        },
+        tripPlannerConfig: {
+          ...form.tripPlannerConfig,
+          interests: parseJsonField<SelectOption[]>('Trip planner interests', jsonDrafts.interests),
+          budgets: parseJsonField<SelectOption[]>('Trip planner budgets', jsonDrafts.budgets),
+          durations: parseJsonField<SelectOption[]>('Trip planner durations', jsonDrafts.durations),
+          travelerOptions: parseJsonField<SelectOption[]>('Trip planner traveler options', jsonDrafts.travelerOptions),
+        },
+      }
+
+      const res = await apiFetch('/api/site-settings', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      })
+      if (!res.success) {
+        throw new Error(res.message ?? 'Failed to save site settings.')
+      }
+
+      setForm(res.data as SiteSettingsData)
+      setJsonDrafts(buildJsonDrafts(res.data as SiteSettingsData))
+      setSuccess('Site settings saved successfully.')
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Failed to save site settings.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="admin-page animate-fadeUp space-y-6">
+        <div className="page-header">
+          <div>
+            <p className="text-xs uppercase tracking-widest font-semibold mb-1.5" style={{ color: 'rgba(201,168,76,0.7)' }}>
+              Website Control
+            </p>
+            <h1 className="font-display text-4xl text-sand leading-none mb-1">Site Settings</h1>
+            <p className="text-sm" style={{ color: 'rgba(240,230,208,0.4)' }}>
+              Loading website configuration...
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (!form || !jsonDrafts) {
+    return (
+      <div className="admin-page animate-fadeUp space-y-6">
+        <div className="page-header">
+          <div>
+            <p className="text-xs uppercase tracking-widest font-semibold mb-1.5" style={{ color: 'rgba(201,168,76,0.7)' }}>
+              Website Control
+            </p>
+            <h1 className="font-display text-4xl text-sand leading-none mb-1">Site Settings</h1>
+            <p className="text-sm" style={{ color: 'rgba(240,230,208,0.4)' }}>
+              Unable to load the site settings data.
+            </p>
+          </div>
+          <button onClick={load} className="btn-primary py-2 px-5">
+            Retry
+          </button>
+        </div>
+        {error ? (
+          <div className="glass rounded-xl border border-red-500/20 px-4 py-3 text-sm text-red-300/90">
+            {error}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  return (
+    <div className="admin-page animate-fadeUp space-y-6">
+      <div className="page-header">
+        <div>
+          <p className="text-xs uppercase tracking-widest font-semibold mb-1.5" style={{ color: 'rgba(201,168,76,0.7)' }}>
+            Website Control
+          </p>
+          <h1 className="font-display text-4xl text-sand leading-none mb-1">Site Settings</h1>
+          <p className="text-sm" style={{ color: 'rgba(240,230,208,0.4)' }}>
+            Control the global content, navigation, SEO, and booking options used by the website.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button onClick={load} className="btn-secondary py-2 px-5" disabled={saving}>
+            Refresh
+          </button>
+          <button onClick={save} className="btn-primary py-2 px-5" disabled={saving}>
+            {saving ? 'Saving...' : 'Save Settings'}
+          </button>
+        </div>
+      </div>
+
+      {error ? (
+        <div className="glass rounded-xl border border-red-500/20 px-4 py-3 text-sm text-red-300/90">
+          {error}
+        </div>
+      ) : null}
+
+      {success ? (
+        <div className="glass rounded-xl border border-emerald-400/20 px-4 py-3 text-sm text-emerald-200/90">
+          {success}
+        </div>
+      ) : null}
+
+      <SettingsCard eyebrow="Brand" title="Brand and Contact">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Brand Name">
+            <input
+              className="input-field"
+              value={form.brand.name}
+              onChange={e => setForm(prev => prev ? { ...prev, brand: { ...prev.brand, name: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Short Name">
+            <input
+              className="input-field"
+              value={form.brand.shortName ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, brand: { ...prev.brand, shortName: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Tagline">
+            <input
+              className="input-field"
+              value={form.brand.tagline ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, brand: { ...prev.brand, tagline: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Site URL">
+            <input
+              className="input-field"
+              value={form.brand.siteUrl ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, brand: { ...prev.brand, siteUrl: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Support Email">
+            <input
+              className="input-field"
+              value={form.contact.supportEmail ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, contact: { ...prev.contact, supportEmail: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Support Phone">
+            <input
+              className="input-field"
+              value={form.contact.supportPhone ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, contact: { ...prev.contact, supportPhone: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="WhatsApp">
+            <input
+              className="input-field"
+              value={form.contact.whatsapp ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, contact: { ...prev.contact, whatsapp: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Business Hours">
+            <input
+              className="input-field"
+              value={form.contact.businessHours ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, contact: { ...prev.contact, businessHours: e.target.value } } : prev)}
+            />
+          </Field>
+        </div>
+        <Field label="Address">
+          <textarea
+            className="input-field min-h-[92px]"
+            value={form.contact.address ?? ''}
+            onChange={e => setForm(prev => prev ? { ...prev, contact: { ...prev.contact, address: e.target.value } } : prev)}
+          />
+        </Field>
+        <Field label="Social Links JSON" hint="Edit the social platform list as JSON objects.">
+          <textarea
+            className="input-field min-h-[220px] font-mono text-xs"
+            value={jsonDrafts.socials}
+            onChange={e => updateJsonDraft('socials', e.target.value)}
+          />
+        </Field>
+      </SettingsCard>
+
+      <SettingsCard eyebrow="Navigation" title="Header and Footer">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Field label="Header Links JSON">
+            <textarea
+              className="input-field min-h-[240px] font-mono text-xs"
+              value={jsonDrafts.headerLinks}
+              onChange={e => updateJsonDraft('headerLinks', e.target.value)}
+            />
+          </Field>
+          <Field label="Legal Links JSON">
+            <textarea
+              className="input-field min-h-[240px] font-mono text-xs"
+              value={jsonDrafts.legalLinks}
+              onChange={e => updateJsonDraft('legalLinks', e.target.value)}
+            />
+          </Field>
+        </div>
+        <Field label="Footer Groups JSON">
+          <textarea
+            className="input-field min-h-[320px] font-mono text-xs"
+            value={jsonDrafts.footerGroups}
+            onChange={e => updateJsonDraft('footerGroups', e.target.value)}
+          />
+        </Field>
+      </SettingsCard>
+
+      <SettingsCard eyebrow="SEO" title="Default SEO">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="SEO Title">
+            <input
+              className="input-field"
+              value={form.seoDefaults.title ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, seoDefaults: { ...prev.seoDefaults, title: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Twitter Handle">
+            <input
+              className="input-field"
+              value={form.seoDefaults.twitterHandle ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, seoDefaults: { ...prev.seoDefaults, twitterHandle: e.target.value } } : prev)}
+            />
+          </Field>
+        </div>
+        <Field label="SEO Description">
+          <textarea
+            className="input-field min-h-[92px]"
+            value={form.seoDefaults.description ?? ''}
+            onChange={e => setForm(prev => prev ? { ...prev, seoDefaults: { ...prev.seoDefaults, description: e.target.value } } : prev)}
+          />
+        </Field>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Open Graph Image URL">
+            <input
+              className="input-field"
+              value={form.seoDefaults.openGraphImage ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, seoDefaults: { ...prev.seoDefaults, openGraphImage: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Keywords" hint="Comma-separated default keywords.">
+            <textarea
+              className="input-field min-h-[92px]"
+              value={form.seoDefaults.keywords.join(', ')}
+              onChange={e =>
+                setForm(prev =>
+                  prev
+                    ? {
+                        ...prev,
+                        seoDefaults: {
+                          ...prev.seoDefaults,
+                          keywords: e.target.value.split(',').map(item => item.trim()).filter(Boolean),
+                        },
+                      }
+                    : prev
+                )
+              }
+            />
+          </Field>
+        </div>
+      </SettingsCard>
+
+      <SettingsCard eyebrow="Transfer" title="Booking Configuration">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <Field label="Minimum Advance Hours">
+            <input
+              type="number"
+              min={0}
+              className="input-field"
+              value={form.transferConfig.minimumAdvanceHours}
+              onChange={e =>
+                setForm(prev =>
+                  prev
+                    ? {
+                        ...prev,
+                        transferConfig: {
+                          ...prev.transferConfig,
+                          minimumAdvanceHours: Number.parseInt(e.target.value || '0', 10),
+                        },
+                      }
+                    : prev
+                )
+              }
+            />
+          </Field>
+          <Field label="Passenger Limit">
+            <input
+              type="number"
+              min={1}
+              className="input-field"
+              value={form.transferConfig.passengerLimit}
+              onChange={e =>
+                setForm(prev =>
+                  prev
+                    ? {
+                        ...prev,
+                        transferConfig: {
+                          ...prev.transferConfig,
+                          passengerLimit: Number.parseInt(e.target.value || '1', 10),
+                        },
+                      }
+                    : prev
+                )
+              }
+            />
+          </Field>
+          <Field label="Luggage Limit">
+            <input
+              type="number"
+              min={0}
+              className="input-field"
+              value={form.transferConfig.luggageLimit}
+              onChange={e =>
+                setForm(prev =>
+                  prev
+                    ? {
+                        ...prev,
+                        transferConfig: {
+                          ...prev.transferConfig,
+                          luggageLimit: Number.parseInt(e.target.value || '0', 10),
+                        },
+                      }
+                    : prev
+                )
+              }
+            />
+          </Field>
+          <Field label="Promo Enabled">
+            <label className="flex items-center gap-3 rounded-xl border border-gold/15 px-4 py-3 bg-white/[0.02]">
+              <input
+                type="checkbox"
+                checked={form.transferConfig.promoEnabled}
+                onChange={e =>
+                  setForm(prev =>
+                    prev
+                      ? {
+                          ...prev,
+                          transferConfig: {
+                            ...prev.transferConfig,
+                            promoEnabled: e.target.checked,
+                          },
+                        }
+                      : prev
+                  )
+                }
+              />
+              <span className="text-sm text-sand/80">Allow promo and corporate codes</span>
+            </label>
+          </Field>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Promo Placeholder">
+            <input
+              className="input-field"
+              value={form.transferConfig.promoPlaceholder ?? ''}
+              onChange={e =>
+                setForm(prev =>
+                  prev
+                    ? {
+                        ...prev,
+                        transferConfig: {
+                          ...prev.transferConfig,
+                          promoPlaceholder: e.target.value,
+                        },
+                      }
+                    : prev
+                )
+              }
+            />
+          </Field>
+          <Field label="Booking Helper Text">
+            <input
+              className="input-field"
+              value={form.transferConfig.helperText ?? ''}
+              onChange={e =>
+                setForm(prev =>
+                  prev
+                    ? {
+                        ...prev,
+                        transferConfig: {
+                          ...prev.transferConfig,
+                          helperText: e.target.value,
+                        },
+                      }
+                    : prev
+                )
+              }
+            />
+          </Field>
+        </div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <Field label="Ride Categories JSON">
+            <textarea
+              className="input-field min-h-[220px] font-mono text-xs"
+              value={jsonDrafts.rideCategories}
+              onChange={e => updateJsonDraft('rideCategories', e.target.value)}
+            />
+          </Field>
+          <Field label="Airport Directions JSON">
+            <textarea
+              className="input-field min-h-[220px] font-mono text-xs"
+              value={jsonDrafts.airportDirections}
+              onChange={e => updateJsonDraft('airportDirections', e.target.value)}
+            />
+          </Field>
+          <Field label="Child Seat Options JSON">
+            <textarea
+              className="input-field min-h-[220px] font-mono text-xs"
+              value={jsonDrafts.childSeatOptions}
+              onChange={e => updateJsonDraft('childSeatOptions', e.target.value)}
+            />
+          </Field>
+          <Field label="Supported Currencies JSON">
+            <textarea
+              className="input-field min-h-[220px] font-mono text-xs"
+              value={jsonDrafts.supportedCurrencies}
+              onChange={e => updateJsonDraft('supportedCurrencies', e.target.value)}
+            />
+          </Field>
+        </div>
+        <Field label="Passenger Options JSON">
+          <textarea
+            className="input-field min-h-[220px] font-mono text-xs"
+            value={jsonDrafts.passengerOptions}
+            onChange={e => updateJsonDraft('passengerOptions', e.target.value)}
+          />
+        </Field>
+      </SettingsCard>
+
+      <SettingsCard eyebrow="Planner" title="Trip Planner and Auth Copy">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Planner Intro Title">
+            <input
+              className="input-field"
+              value={form.tripPlannerConfig.introTitle ?? ''}
+              onChange={e =>
+                setForm(prev =>
+                  prev
+                    ? {
+                        ...prev,
+                        tripPlannerConfig: {
+                          ...prev.tripPlannerConfig,
+                          introTitle: e.target.value,
+                        },
+                      }
+                    : prev
+                )
+              }
+            />
+          </Field>
+          <Field label="Planner Intro Subtitle">
+            <input
+              className="input-field"
+              value={form.tripPlannerConfig.introSubtitle ?? ''}
+              onChange={e =>
+                setForm(prev =>
+                  prev
+                    ? {
+                        ...prev,
+                        tripPlannerConfig: {
+                          ...prev.tripPlannerConfig,
+                          introSubtitle: e.target.value,
+                        },
+                      }
+                    : prev
+                )
+              }
+            />
+          </Field>
+        </div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <Field label="Interests JSON">
+            <textarea
+              className="input-field min-h-[220px] font-mono text-xs"
+              value={jsonDrafts.interests}
+              onChange={e => updateJsonDraft('interests', e.target.value)}
+            />
+          </Field>
+          <Field label="Budgets JSON">
+            <textarea
+              className="input-field min-h-[220px] font-mono text-xs"
+              value={jsonDrafts.budgets}
+              onChange={e => updateJsonDraft('budgets', e.target.value)}
+            />
+          </Field>
+          <Field label="Durations JSON">
+            <textarea
+              className="input-field min-h-[220px] font-mono text-xs"
+              value={jsonDrafts.durations}
+              onChange={e => updateJsonDraft('durations', e.target.value)}
+            />
+          </Field>
+          <Field label="Traveler Options JSON">
+            <textarea
+              className="input-field min-h-[220px] font-mono text-xs"
+              value={jsonDrafts.travelerOptions}
+              onChange={e => updateJsonDraft('travelerOptions', e.target.value)}
+            />
+          </Field>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Login Title">
+            <input
+              className="input-field"
+              value={form.authContent.loginTitle ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, authContent: { ...prev.authContent, loginTitle: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Login Subtitle">
+            <input
+              className="input-field"
+              value={form.authContent.loginSubtitle ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, authContent: { ...prev.authContent, loginSubtitle: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Register Title">
+            <input
+              className="input-field"
+              value={form.authContent.registerTitle ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, authContent: { ...prev.authContent, registerTitle: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Register Subtitle">
+            <input
+              className="input-field"
+              value={form.authContent.registerSubtitle ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, authContent: { ...prev.authContent, registerSubtitle: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Terms URL">
+            <input
+              className="input-field"
+              value={form.authContent.termsUrl ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, authContent: { ...prev.authContent, termsUrl: e.target.value } } : prev)}
+            />
+          </Field>
+          <Field label="Privacy URL">
+            <input
+              className="input-field"
+              value={form.authContent.privacyUrl ?? ''}
+              onChange={e => setForm(prev => prev ? { ...prev, authContent: { ...prev.authContent, privacyUrl: e.target.value } } : prev)}
+            />
+          </Field>
+        </div>
+      </SettingsCard>
+    </div>
+  )
+}
